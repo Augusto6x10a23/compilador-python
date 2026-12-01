@@ -90,7 +90,7 @@ static int esperar(TipoToken t, const char *lex, const char *mensagem) {
 
 /* Cria um no com o texto e a linha do token atual */
 static No *no_do_token(TipoNo tipo) {
-    return novo_no(tipo, tokens[p].lexema, tokens[p].linha);
+    return novo_no(tipo, tokens[p].lexema, tokens[p].linha, tokens[p].coluna);
 }
 
 /* ================================================================== */
@@ -126,8 +126,8 @@ static No *atomo(void) {
 static No *primario(void) {
     No *n = atomo();
     while (eh(T_DELIM, "(")) {
-        No *chamada = novo_no(N_CHAMADA, "", tokens[p].linha);
-        No *args    = novo_no(N_ARGUMENTOS, "", tokens[p].linha);
+        No *chamada = novo_no(N_CHAMADA, "", tokens[p].linha, tokens[p].coluna);
+        No *args    = novo_no(N_ARGUMENTOS, "", tokens[p].linha, tokens[p].coluna);
         avancar();
         adicionar_filho(chamada, n);           /* quem e' chamado */
         if (!eh(T_DELIM, ")")) {
@@ -254,12 +254,13 @@ static void comando_com_recuperacao(No *pai);
 
 /* simples -> 'return' [expr] | 'pass' | 'break' | 'continue' | expr [ ATRIB expr ] */
 static No *cmd_simples(void) {
-    int linha = tokens[p].linha;
-    if (aceitar(T_RESERVADA, "pass"))     return novo_no(N_PASS, "", linha);
-    if (aceitar(T_RESERVADA, "break"))    return novo_no(N_BREAK, "", linha);
-    if (aceitar(T_RESERVADA, "continue")) return novo_no(N_CONTINUE, "", linha);
+    int linha  = tokens[p].linha;
+    int coluna = tokens[p].coluna;
+    if (aceitar(T_RESERVADA, "pass"))     return novo_no(N_PASS, "", linha, coluna);
+    if (aceitar(T_RESERVADA, "break"))    return novo_no(N_BREAK, "", linha, coluna);
+    if (aceitar(T_RESERVADA, "continue")) return novo_no(N_CONTINUE, "", linha, coluna);
     if (aceitar(T_RESERVADA, "return")) {
-        No *n = novo_no(N_RETURN, "", linha);
+        No *n = novo_no(N_RETURN, "", linha, coluna);
         if (!eh(T_NEWLINE, NULL))
             adicionar_filho(n, expr());
         return n;
@@ -279,21 +280,21 @@ static No *cmd_simples(void) {
             inserir_simbolo(esq->texto, S_VARIAVEL, escopo_atual, esq->linha);
         return n;
     }
-    No *n = novo_no(N_EXPRESSAO, "", linha);        /* ex.: print(x) sozinho */
+    No *n = novo_no(N_EXPRESSAO, "", linha, coluna);        /* ex.: print(x) sozinho */
     adicionar_filho(n, esq);
     return n;
 }
 
 /* if -> 'if' expr ':' bloco { 'elif' expr ':' bloco } [ 'else' ':' bloco ] */
 static No *cmd_if(void) {
-    No *n = novo_no(N_IF, "", tokens[p].linha);
+    No *n = novo_no(N_IF, "", tokens[p].linha, tokens[p].coluna);
     avancar();                                       /* 'if' */
     adicionar_filho(n, expr());
     esperar(T_DELIM, ":", "esperado ':' depois da condicao do if");
     adicionar_filho(n, bloco());
 
     while (!em_erro && eh(T_RESERVADA, "elif")) {
-        No *ramo = novo_no(N_ELIF, "", tokens[p].linha);
+        No *ramo = novo_no(N_ELIF, "", tokens[p].linha, tokens[p].coluna);
         avancar();
         adicionar_filho(ramo, expr());
         esperar(T_DELIM, ":", "esperado ':' depois da condicao do elif");
@@ -301,7 +302,7 @@ static No *cmd_if(void) {
         adicionar_filho(n, ramo);
     }
     if (!em_erro && eh(T_RESERVADA, "else")) {
-        No *ramo = novo_no(N_ELSE, "", tokens[p].linha);
+        No *ramo = novo_no(N_ELSE, "", tokens[p].linha, tokens[p].coluna);
         avancar();
         esperar(T_DELIM, ":", "esperado ':' depois do else");
         adicionar_filho(ramo, bloco());
@@ -312,7 +313,7 @@ static No *cmd_if(void) {
 
 /* while -> 'while' expr ':' bloco */
 static No *cmd_while(void) {
-    No *n = novo_no(N_WHILE, "", tokens[p].linha);
+    No *n = novo_no(N_WHILE, "", tokens[p].linha, tokens[p].coluna);
     avancar();                                       /* 'while' */
     adicionar_filho(n, expr());
     esperar(T_DELIM, ":", "esperado ':' depois da condicao do while");
@@ -322,7 +323,7 @@ static No *cmd_while(void) {
 
 /* def -> 'def' IDENT '(' [ IDENT { ',' IDENT } ] ')' ':' bloco */
 static No *cmd_def(void) {
-    No *n = novo_no(N_DEF, "", tokens[p].linha);
+    No *n = novo_no(N_DEF, "", tokens[p].linha, tokens[p].coluna);
     avancar();                                       /* 'def' */
     if (!eh(T_IDENT, NULL)) {
         erro_sintatico("esperado o nome da funcao depois de 'def'");
@@ -339,7 +340,8 @@ static No *cmd_def(void) {
     strcpy(escopo_atual, n->texto);
 
     esperar(T_DELIM, "(", "esperado '(' depois do nome da funcao");
-    No *params = novo_no(N_PARAMETROS, "", n->linha);
+    No *params = novo_no(N_PARAMETROS, "", n->linha, n->coluna);
+    int quantidade = 0;
     if (!em_erro && !eh(T_DELIM, ")")) {
         do {
             if (!eh(T_IDENT, NULL)) {
@@ -348,11 +350,17 @@ static No *cmd_def(void) {
             }
             adicionar_filho(params, no_do_token(N_NOME));
             inserir_simbolo(tokens[p].lexema, S_PARAMETRO, escopo_atual, tokens[p].linha);
+            quantidade++;
             avancar();
         } while (aceitar(T_DELIM, ","));
     }
     adicionar_filho(n, params);
 
+    /* Guarda na tabela quantos parametros a funcao tem:
+     * o semantico usa isso para conferir as chamadas. */
+    int idx = buscar_simbolo(n->texto, escopo_anterior);
+    if (idx != -1)
+        simbolos[idx].num_parametros = quantidade;
     esperar(T_DELIM, ")", "esperado ')' no fim dos parametros");
     esperar(T_DELIM, ":", "esperado ':' depois da lista de parametros");
     adicionar_filho(n, bloco());
@@ -366,7 +374,7 @@ static No *cmd_def(void) {
 static No *bloco(void) {
     if (em_erro)                       /* o cabecalho ja falhou: nao tenta o corpo */
         return NULL;
-    No *n = novo_no(N_BLOCO, "", tokens[p].linha);
+    No *n = novo_no(N_BLOCO, "", tokens[p].linha, tokens[p].coluna);
     if (!esperar(T_NEWLINE, NULL, "esperado fim de linha depois de ':' (o bloco comeca na linha seguinte)"))
         return n;
     if (!esperar(T_INDENT, NULL, "esperado um bloco indentado"))
@@ -439,7 +447,7 @@ No *analisar_sintatico(void) {
     em_erro = 0;
     strcpy(escopo_atual, "global");
 
-    No *raiz = novo_no(N_PROGRAMA, "", 1);
+    No *raiz = novo_no(N_PROGRAMA, "", 1, 1);
     while (!eh(T_EOF, NULL)) {
         if (eh(T_DEDENT, NULL)) {          /* DEDENT solto (sobra de erro): ignora */
             avancar();

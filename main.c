@@ -10,7 +10,7 @@
  * main.c
  * Executa as fases em ordem e imprime os resultados.
  *
- * Compilar: gcc -Wall -Wextra -o compilador main.c tabelas.c lexer.c ast.c parser.c
+ * Compilar: gcc -Wall -Wextra -o compilador main.c tabelas.c lexer.c ast.c parser.c semantico.c
  * Executar: ./compilador programa.py
  */
 #include <stdio.h>
@@ -31,10 +31,21 @@ int main(int argc, char *argv[]) {
     No *arvore = analisar_sintatico();
     int erros_sintaticos = num_erros - erros_lexicos;
 
+    /* Fase 3: analise semantica. So roda com a arvore completa:
+     * com erro lexico ou sintatico ela teria pedacos faltando,
+     * e analisar o significado dela geraria erros falsos. */
+    int rodou_semantico = 0;
+    int erros_semanticos = 0;
+    if (num_erros == 0) {
+        analisar_semantico(arvore);
+        rodou_semantico = 1;
+        erros_semanticos = num_erros;
+    }
+
     imprimir_tokens();
 
     printf("\n=== ANALISE SINTATICA ===\n");
-    if (num_erros == 0) {
+    if (erros_lexicos + erros_sintaticos == 0) {
         printf("O programa pertence a gramatica.\n\n");
         printf("ARVORE SINTATICA ABSTRATA\n");
         imprimir_ast(arvore, 0);
@@ -43,6 +54,14 @@ int main(int argc, char *argv[]) {
                erros_lexicos, erros_sintaticos);
         printf("A arvore nao e' exibida porque estaria incompleta.\n");
     }
+
+    printf("\n=== ANALISE SEMANTICA ===\n");
+    if (!rodou_semantico)
+        printf("Nao executada: corrija antes os erros lexicos e sintaticos.\n");
+    else if (erros_semanticos == 0)
+        printf("Nenhum erro semantico encontrado.\n");
+    else
+        printf("%d erro(s) semantico(s) encontrado(s).\n", erros_semanticos);
 
     imprimir_simbolos();
     imprimir_erros();

@@ -16,6 +16,7 @@
 #define MAX_ERROS     500      /* capacidade da tabela de erros        */
 #define MAX_SIMBOLOS  500      /* capacidade da tabela de simbolos     */
 #define MAX_LEXEMA    128      /* maior texto guardado (com o '\0')    */
+#define MAX_MENSAGEM  256      /* maior mensagem de erro               */
 
 /* ------------------------------------------------------------------ */
 /* Tokens                                                              */
@@ -37,11 +38,11 @@ typedef struct {
 /* Erros (de todas as fases)                                           */
 /* ------------------------------------------------------------------ */
 typedef struct {
-    const char *fase;                 /* "LEXICO", "SINTATICO", ...  */
+    const char *fase;                   /* "LEXICO", "SINTATICO", "SEMANTICO" */
     int         linha;
     int         coluna;
-    char        lexema[MAX_LEXEMA];   /* trecho que causou o erro    */
-    const char *mensagem;
+    char        lexema[MAX_LEXEMA];     /* trecho que causou o erro          */
+    char        mensagem[MAX_MENSAGEM]; /* copiada: o semantico monta textos */
 } Erro;
 
 /* ------------------------------------------------------------------ */
@@ -49,11 +50,22 @@ typedef struct {
 /* ------------------------------------------------------------------ */
 typedef enum { S_VARIAVEL, S_FUNCAO, S_PARAMETRO } Categoria;
 
+/* Tipos de dado que o semantico consegue inferir.
+ * D_DESCONHECIDO = nao da para saber sem executar (Python e' dinamico).
+ * D_NAO_ANALISADO = o semantico ainda nao passou por este simbolo. */
+typedef enum {
+    D_NAO_ANALISADO, D_DESCONHECIDO,
+    D_INTEIRO, D_REAL, D_STRING, D_BOOL, D_NONE, D_FUNCAO
+} TipoDado;
+
 typedef struct {
     char      nome[MAX_LEXEMA];
     Categoria categoria;
-    char      escopo[MAX_LEXEMA];     /* "global" ou o nome da funcao */
-    int       linha;                  /* onde apareceu pela 1a vez    */
+    char      escopo[MAX_LEXEMA];     /* "global" ou o nome da funcao  */
+    int       linha;                  /* onde apareceu pela 1a vez     */
+    TipoDado  tipo;                   /* inferido pelo semantico       */
+    int       definido;               /* o semantico ja passou pela definicao? */
+    int       num_parametros;         /* so para funcoes               */
 } Simbolo;
 
 /* ------------------------------------------------------------------ */
@@ -73,6 +85,7 @@ typedef struct No {
     TipoNo     tipo;
     char       texto[MAX_LEXEMA];     /* nome, valor ou operador      */
     int        linha;
+    int        coluna;
     struct No *filho;                 /* primeiro filho               */
     struct No *irmao;                 /* proximo irmao                */
 } No;
@@ -81,6 +94,7 @@ typedef struct No {
 /* Tabelas globais (definidas em tabelas.c)                            */
 /* ------------------------------------------------------------------ */
 extern const char *nome_token[];
+extern const char *nome_tipo[];
 
 extern Token   tokens[];
 extern int     num_tokens;
@@ -112,7 +126,7 @@ int analisar_lexico(const char *caminho);   /* 0 = ok, 1 = nao leu o arquivo */
 /* ------------------------------------------------------------------ */
 /* ast.c                                                               */
 /* ------------------------------------------------------------------ */
-No  *novo_no(TipoNo tipo, const char *texto, int linha);
+No  *novo_no(TipoNo tipo, const char *texto, int linha, int coluna);
 void adicionar_filho(No *pai, No *filho);
 void imprimir_ast(No *no, int nivel);
 void liberar_ast(No *no);
@@ -121,5 +135,10 @@ void liberar_ast(No *no);
 /* parser.c                                                            */
 /* ------------------------------------------------------------------ */
 No *analisar_sintatico(void);
+
+/* ------------------------------------------------------------------ */
+/* semantico.c                                                         */
+/* ------------------------------------------------------------------ */
+void analisar_semantico(No *raiz);
 
 #endif

@@ -22,14 +22,15 @@ static const char *nome_no[] = {
 
 /* Cria um no na memoria dinamica (heap). Ele continua existindo depois
  * que a funcao termina, ate ser liberado com free em liberar_ast. */
-No *novo_no(TipoNo tipo, const char *texto, int linha) {
+No *novo_no(TipoNo tipo, const char *texto, int linha, int coluna) {
     No *no = malloc(sizeof(No));
     if (no == NULL) {
         printf("erro: memoria insuficiente\n");
         exit(1);
     }
-    no->tipo  = tipo;
-    no->linha = linha;
+    no->tipo   = tipo;
+    no->linha  = linha;
+    no->coluna = coluna;
     no->filho = NULL;
     no->irmao = NULL;
     copiar_lexema(no->texto, texto, (int)strlen(texto));

@@ -14,6 +14,11 @@ const char *nome_token[] = {
     "NEWLINE", "INDENT", "DEDENT", "EOF"
 };
 
+/* Nomes dos tipos de dado, na mesma ordem do enum TipoDado */
+const char *nome_tipo[] = {
+    "-", "desconhecido", "int", "float", "str", "bool", "None", "funcao"
+};
+
 static const char *nome_categoria[] = { "variavel", "funcao", "parametro" };
 
 Token   tokens[MAX_TOKENS];
@@ -46,7 +51,8 @@ void registrar_erro(const char *fase, int linha, int coluna,
     erros[num_erros].fase     = fase;
     erros[num_erros].linha    = linha;
     erros[num_erros].coluna   = coluna;
-    erros[num_erros].mensagem = mensagem;
+    /* snprintf copia com limite e sempre fecha com '\0' */
+    snprintf(erros[num_erros].mensagem, MAX_MENSAGEM, "%s", mensagem);
     copiar_lexema(erros[num_erros].lexema, lexema, tam);
     num_erros++;
 }
@@ -77,8 +83,11 @@ void inserir_simbolo(const char *nome, Categoria categoria,
     }
     copiar_lexema(simbolos[num_simbolos].nome, nome, (int)strlen(nome));
     copiar_lexema(simbolos[num_simbolos].escopo, escopo, (int)strlen(escopo));
-    simbolos[num_simbolos].categoria = categoria;
-    simbolos[num_simbolos].linha     = linha;
+    simbolos[num_simbolos].categoria      = categoria;
+    simbolos[num_simbolos].linha          = linha;
+    simbolos[num_simbolos].tipo           = (categoria == S_FUNCAO) ? D_FUNCAO : D_NAO_ANALISADO;
+    simbolos[num_simbolos].definido       = 0;
+    simbolos[num_simbolos].num_parametros = 0;
     num_simbolos++;
 }
 
@@ -97,11 +106,11 @@ void imprimir_simbolos(void) {
         printf("nenhum simbolo declarado\n");
         return;
     }
-    printf("%-20s %-10s %-20s %s\n", "NOME", "CATEGORIA", "ESCOPO", "LINHA");
+    printf("%-20s %-10s %-13s %-20s %s\n", "NOME", "CATEGORIA", "TIPO", "ESCOPO", "LINHA");
     for (int i = 0; i < num_simbolos; i++)
-        printf("%-20s %-10s %-20s %d\n",
+        printf("%-20s %-10s %-13s %-20s %d\n",
                simbolos[i].nome, nome_categoria[simbolos[i].categoria],
-               simbolos[i].escopo, simbolos[i].linha);
+               nome_tipo[simbolos[i].tipo], simbolos[i].escopo, simbolos[i].linha);
 }
 
 void imprimir_erros(void) {
@@ -111,6 +120,7 @@ void imprimir_erros(void) {
         return;
     }
     printf("%-10s %-6s %-7s %-15s %s\n", "FASE", "LINHA", "COLUNA", "TRECHO", "MENSAGEM");
+    /* (os erros aparecem na ordem das fases: lexico, sintatico, semantico) */
     for (int i = 0; i < num_erros; i++)
         printf("%-10s %-6d %-7d %-15s %s\n",
                erros[i].fase, erros[i].linha, erros[i].coluna,
