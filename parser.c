@@ -28,7 +28,10 @@
  */
 #include <stdio.h>
 #include <string.h>
-#include "compilador.h"
+#include "parser.h"
+#include "lexer.h"
+#include "erros.h"
+#include "simbolos.h"
 
 /* Estado do analisador sintatico */
 static int  p = 0;                          /* indice do token atual na tabela */
@@ -277,7 +280,7 @@ static No *cmd_simples(void) {
         adicionar_filho(n, esq);
         adicionar_filho(n, expr());
         if (!em_erro && esq != NULL)
-            inserir_simbolo(esq->texto, S_VARIAVEL, escopo_atual, esq->linha);
+            simbolos_declarar(esq->texto, S_VARIAVEL, escopo_atual, esq->linha);
         return n;
     }
     No *n = novo_no(N_EXPRESSAO, "", linha, coluna);        /* ex.: print(x) sozinho */
@@ -330,7 +333,7 @@ static No *cmd_def(void) {
         return n;
     }
     copiar_lexema(n->texto, tokens[p].lexema, (int)strlen(tokens[p].lexema));
-    inserir_simbolo(n->texto, S_FUNCAO, escopo_atual, tokens[p].linha);
+    simbolos_declarar(n->texto, S_FUNCAO, escopo_atual, tokens[p].linha);
     avancar();
 
     /* Daqui ate o fim do corpo, os nomes pertencem ao escopo da funcao.
@@ -349,7 +352,7 @@ static No *cmd_def(void) {
                 break;
             }
             adicionar_filho(params, no_do_token(N_NOME));
-            inserir_simbolo(tokens[p].lexema, S_PARAMETRO, escopo_atual, tokens[p].linha);
+            simbolos_declarar(tokens[p].lexema, S_PARAMETRO, escopo_atual, tokens[p].linha);
             quantidade++;
             avancar();
         } while (aceitar(T_DELIM, ","));
@@ -358,9 +361,9 @@ static No *cmd_def(void) {
 
     /* Guarda na tabela quantos parametros a funcao tem:
      * o semantico usa isso para conferir as chamadas. */
-    int idx = buscar_simbolo(n->texto, escopo_anterior);
-    if (idx != -1)
-        simbolos[idx].num_parametros = quantidade;
+    Simbolo *funcao = simbolos_buscar(n->texto, escopo_anterior);
+    if (funcao != NULL)
+        funcao->num_parametros = quantidade;
     esperar(T_DELIM, ")", "esperado ')' no fim dos parametros");
     esperar(T_DELIM, ":", "esperado ':' depois da lista de parametros");
     adicionar_filho(n, bloco());

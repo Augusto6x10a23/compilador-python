@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "compilador.h"
+#include "ast.h"
 
 /* Nomes dos tipos de no, na mesma ordem do enum TipoNo */
 static const char *nome_no[] = {

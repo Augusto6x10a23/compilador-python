@@ -1,5 +1,5 @@
 /*
- * semantico.c
+ * semantic.c
  * Analise semantica: percorre a AST e confere se o programa faz
  * sentido. Usa a tabela de simbolos preenchida pelo parser.
  *
@@ -21,7 +21,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "compilador.h"
+#include "semantic.h"
+#include "erros.h"
+#include "simbolos.h"
 
 /* Contexto do percurso */
 static char funcao_atual[MAX_LEXEMA] = "";  /* "" = nivel global      */
@@ -66,14 +68,14 @@ static int buscar_embutida(const char *nome) {
 }
 
 /* Procura uma FUNCAO visivel daqui: primeiro no escopo atual, depois no global */
-static int buscar_funcao(const char *nome) {
-    int idx = buscar_simbolo(nome, escopo_atual());
-    if (idx != -1 && simbolos[idx].categoria == S_FUNCAO)
-        return idx;
-    idx = buscar_simbolo(nome, "global");
-    if (idx != -1 && simbolos[idx].categoria == S_FUNCAO)
-        return idx;
-    return -1;
+static Simbolo *buscar_funcao(const char *nome) {
+    Simbolo *sim = simbolos_buscar(nome, escopo_atual());
+    if (sim != NULL && sim->categoria == S_FUNCAO)
+        return sim;
+    sim = simbolos_buscar(nome, "global");
+    if (sim != NULL && sim->categoria == S_FUNCAO)
+        return sim;
+    return NULL;
 }
 
 static int eh_numero(TipoDado t) {
@@ -98,38 +100,38 @@ static int eh_zero_literal(No *n) {
  * Ordem de busca (a mesma do Python): local -> global -> embutidas. */
 static TipoDado tipo_do_nome(No *no) {
     char msg[MAX_MENSAGEM];
-    int idx;
+    Simbolo *sim;
 
     if (funcao_atual[0] != '\0') {
         /* 1. Local. Se o nome recebe valor em algum lugar da funcao,
          *    ele e' local na funcao INTEIRA (regra do Python). */
-        idx = buscar_simbolo(no->texto, funcao_atual);
-        if (idx != -1) {
-            if (!simbolos[idx].definido) {
+        sim = simbolos_buscar(no->texto, funcao_atual);
+        if (sim != NULL) {
+            if (!sim->definido) {
                 snprintf(msg, sizeof msg,
                          "variavel local '%s' usada antes de receber um valor", no->texto);
                 erro_semantico(no, no->texto, msg);
                 return D_DESCONHECIDO;
             }
-            return simbolos[idx].tipo;
+            return sim->tipo;
         }
         /* 2. Global. O corpo da funcao so roda quando ela e' chamada,
          *    entao basta o nome existir em algum lugar do programa.
          *    O tipo e' desconhecido: pode mudar ate a chamada. */
-        idx = buscar_simbolo(no->texto, "global");
-        if (idx != -1)
-            return simbolos[idx].categoria == S_FUNCAO ? D_FUNCAO : D_DESCONHECIDO;
+        sim = simbolos_buscar(no->texto, "global");
+        if (sim != NULL)
+            return sim->categoria == S_FUNCAO ? D_FUNCAO : D_DESCONHECIDO;
     } else {
         /* No nivel global o codigo roda na ordem: precisa ter sido definido ANTES. */
-        idx = buscar_simbolo(no->texto, "global");
-        if (idx != -1) {
-            if (!simbolos[idx].definido) {
+        sim = simbolos_buscar(no->texto, "global");
+        if (sim != NULL) {
+            if (!sim->definido) {
                 snprintf(msg, sizeof msg,
                          "'%s' usado antes de ser definido", no->texto);
                 erro_semantico(no, no->texto, msg);
                 return D_DESCONHECIDO;
             }
-            return simbolos[idx].tipo;
+            return sim->tipo;
         }
     }
 
@@ -145,14 +147,14 @@ static TipoDado tipo_do_nome(No *no) {
 /* Marca um nome como definido e registra o tipo na tabela.
  * Se o nome ja tinha outro tipo, vira desconhecido (Python e' dinamico). */
 static void definir_nome(No *alvo, TipoDado tipo) {
-    int idx = buscar_simbolo(alvo->texto, escopo_atual());
-    if (idx == -1)
+    Simbolo *sim = simbolos_buscar(alvo->texto, escopo_atual());
+    if (sim == NULL)
         return;
-    if (!simbolos[idx].definido) {
-        simbolos[idx].definido = 1;
-        simbolos[idx].tipo     = tipo;
-    } else if (simbolos[idx].tipo != tipo) {
-        simbolos[idx].tipo = D_DESCONHECIDO;
+    if (!sim->definido) {
+        sim->definido = 1;
+        sim->tipo     = tipo;
+    } else if (sim->tipo != tipo) {
+        sim->tipo = D_DESCONHECIDO;
     }
 }
 
@@ -242,12 +244,12 @@ static TipoDado tipo_chamada(No *no) {
 
     if (tipo_alvo == D_FUNCAO) {
         /* 2. Funcao do proprio programa: confere a quantidade de argumentos */
-        int idx = buscar_funcao(alvo->texto);
-        if (idx != -1) {
-            if (num_args != simbolos[idx].num_parametros) {
+        Simbolo *sim = buscar_funcao(alvo->texto);
+        if (sim != NULL) {
+            if (num_args != sim->num_parametros) {
                 snprintf(msg, sizeof msg,
                          "funcao '%s' espera %d argumento(s), mas recebeu %d",
-                         alvo->texto, simbolos[idx].num_parametros, num_args);
+                         alvo->texto, sim->num_parametros, num_args);
                 erro_semantico(alvo, alvo->texto, msg);
             }
             return D_DESCONHECIDO;           /* o retorno pode ser qualquer coisa */
@@ -343,9 +345,9 @@ static void visitar_def(No *no) {
     char msg[MAX_MENSAGEM];
 
     /* A funcao passa a existir aqui, antes do corpo: permite recursao */
-    int idx = buscar_simbolo(no->texto, escopo_atual());
-    if (idx != -1)
-        simbolos[idx].definido = 1;
+    Simbolo *sim = simbolos_buscar(no->texto, escopo_atual());
+    if (sim != NULL)
+        sim->definido = 1;
 
     /* Entra no escopo da funcao. Guarda o contexto anterior para restaurar.
      * O laco e' zerado: 'break' dentro de uma funcao que esta dentro
@@ -363,10 +365,10 @@ static void visitar_def(No *no) {
                 snprintf(msg, sizeof msg, "parametro '%s' repetido", p->texto);
                 erro_semantico(p, p->texto, msg);
             }
-        int i = buscar_simbolo(p->texto, funcao_atual);
-        if (i != -1) {
-            simbolos[i].definido = 1;               /* parametro ja tem valor */
-            simbolos[i].tipo     = D_DESCONHECIDO;  /* vem de quem chamar     */
+        Simbolo *sp = simbolos_buscar(p->texto, funcao_atual);
+        if (sp != NULL) {
+            sp->definido = 1;               /* parametro ja tem valor */
+            sp->tipo     = D_DESCONHECIDO;  /* vem de quem chamar     */
         }
     }
     visitar_bloco(params ? params->irmao : NULL);
@@ -447,4 +449,13 @@ void analisar_semantico(No *raiz) {
     funcao_atual[0]   = '\0';
     profundidade_laco = 0;
     visitar_bloco(raiz);           /* os filhos de PROGRAMA sao os comandos */
+
+    /* Nomes que o lexico registrou mas ninguem declarou: se forem funcoes
+     * embutidas do Python, completa a entrada na tabela de simbolos. */
+    for (Simbolo *s = simbolos_primeiro(); s != NULL; s = s->proximo_ordem)
+        if (s->categoria == S_PENDENTE && buscar_embutida(s->nome) != -1) {
+            s->categoria = S_EMBUTIDA;
+            s->tipo      = D_FUNCAO;
+            copiar_lexema(s->escopo, "builtins", 8);
+        }
 }

@@ -3,18 +3,22 @@
  * Disciplina: Compiladores - Prof. Amanda Danielle Lima de Oliveira
  *
  * Integrantes:
- *   - Augusto Mol
+ *   - Augusto Mol Ferreira Pena
  *   - Italo Eduardo Soares Silva
- *   - Lucas Fernandes
+ *   - Lucas Fernandes de Souza
  *
  * main.c
  * Executa as fases em ordem e imprime os resultados.
  *
- * Compilar: gcc -Wall -Wextra -o compilador main.c tabelas.c lexer.c ast.c parser.c semantico.c
+ * Compilar: make
  * Executar: ./compilador programa.py
  */
 #include <stdio.h>
-#include "compilador.h"
+#include "lexer.h"
+#include "parser.h"
+#include "semantic.h"
+#include "erros.h"
+#include "simbolos.h"
 
 int main(int argc, char *argv[]) {
     if (argc < 2) {
@@ -22,12 +26,12 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    /* Fase 1: analise lexica -> tabela de tokens */
+    /* Fase 1: analise lexica -> tabela de tokens + tabela de simbolos inicial */
     if (analisar_lexico(argv[1]) != 0)
         return 1;
     int erros_lexicos = num_erros;
 
-    /* Fase 2: analise sintatica -> arvore + tabela de simbolos */
+    /* Fase 2: analise sintatica -> AST + declaracoes na tabela de simbolos */
     No *arvore = analisar_sintatico();
     int erros_sintaticos = num_erros - erros_lexicos;
 
@@ -67,5 +71,6 @@ int main(int argc, char *argv[]) {
     imprimir_erros();
 
     liberar_ast(arvore);
+    liberar_simbolos();
     return num_erros > 0 ? 1 : 0;
 }

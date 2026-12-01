@@ -1,13 +1,27 @@
 /*
  * lexer.c
  * Analisador lexico. Cada funcao ler_* implementa um dos automatos
- * da especificacao. Os tokens vao para a tabela de tokens e os erros
- * para a tabela de erros (ambas em tabelas.c).
+ * da especificacao. Produz tres coisas:
+ *   - a tabela de tokens (definida aqui);
+ *   - os erros lexicos, na tabela de erros;
+ *   - a tabela de simbolos inicial: cada identificador novo e' registrado.
  */
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
-#include "compilador.h"
+#include "lexer.h"
+#include "erros.h"
+#include "simbolos.h"
+
+/* Nomes dos tipos de token, na mesma ordem do enum TipoToken */
+const char *nome_token[] = {
+    "PALAVRA_RESERVADA", "IDENTIFICADOR", "INTEIRO", "REAL", "STRING",
+    "OP_ARITMETICO", "OP_RELACIONAL", "ATRIBUICAO", "DELIMITADOR",
+    "NEWLINE", "INDENT", "DEDENT", "EOF"
+};
+
+Token tokens[MAX_TOKENS];
+int   num_tokens = 0;
 
 static const char *reservadas[] = {
     "False", "None", "True", "and", "as", "assert", "async", "await",
@@ -73,8 +87,13 @@ static void ler_identificador(void) {
     while (eh_letra(texto[pos]) || eh_digito(texto[pos]))
         pos++;
     int tam = pos - inicio;
-    adicionar_token(eh_reservada(inicio, tam) ? T_RESERVADA : T_IDENT,
-                    &texto[inicio], tam, coluna_de(inicio));
+    if (eh_reservada(inicio, tam)) {
+        adicionar_token(T_RESERVADA, &texto[inicio], tam, coluna_de(inicio));
+    } else {
+        adicionar_token(T_IDENT, &texto[inicio], tam, coluna_de(inicio));
+        /* tabela de simbolos inicial: o nome entra na 1a vez que aparece */
+        simbolos_registrar_identificador(&texto[inicio], tam, linha);
+    }
 }
 
 /* Figura 3: q0 -d-> q1 (final, inteiro) -.-> q2 -d-> q3 (final, real)
@@ -137,6 +156,9 @@ static void ler_operador(void) {
         if (prox == c)        { pos++; tipo = T_OP_ARIT; }   /* ** e // : q5 / q7 */
         else if (prox == '=') { pos++; tipo = T_ATRIB; }     /* *= e /= : q2 */
         else                  tipo = T_OP_ARIT;
+    } else if (c == '-' && prox == '>') {             /* -> (anotacao de retorno) */
+        pos++;
+        tipo = T_DELIM;
     } else if (c == '+' || c == '-') {                /* q1 */
         if (prox == '=') { pos++; tipo = T_ATRIB; }
         else             tipo = T_OP_ARIT;
@@ -257,4 +279,13 @@ int analisar_lexico(const char *caminho) {
     }
     adicionar_token(T_EOF, "EOF", 3, coluna_de(pos));
     return 0;
+}
+
+void imprimir_tokens(void) {
+    printf("=== TABELA DE TOKENS (%d) ===\n", num_tokens);
+    printf("%-20s %-20s %-6s %s\n", "LEXEMA", "TOKEN", "LINHA", "COLUNA");
+    for (int i = 0; i < num_tokens; i++)
+        printf("%-20s %-20s %-6d %d\n",
+               tokens[i].lexema, nome_token[tokens[i].tipo],
+               tokens[i].linha, tokens[i].coluna);
 }
