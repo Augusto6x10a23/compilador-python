@@ -39,7 +39,8 @@ static void erro_lexico(const char *mensagem, const char *lexema, int tam, int c
 
 static void adicionar_token(TipoToken tipo, const char *lexema, int tam, int coluna) {
     static int avisou_limite = 0;
-    if (num_tokens >= MAX_TOKENS) {
+    /* Uma posicao fica sempre reservada para o token EOF */
+    if (tipo != T_EOF && num_tokens >= MAX_TOKENS - 1) {
         if (!avisou_limite) {
             erro_lexico("limite de tokens atingido; o resto foi ignorado", "", 0, coluna);
             avisou_limite = 1;
@@ -53,7 +54,7 @@ static void adicionar_token(TipoToken tipo, const char *lexema, int tam, int col
         erro_lexico("lexema maior que o limite (foi cortado)", lexema, tam, coluna);
     num_tokens++;
 
-    if (tipo != T_NEWLINE && tipo != T_INDENT && tipo != T_DEDENT)
+    if (tipo != T_NEWLINE && tipo != T_INDENT && tipo != T_DEDENT && tipo != T_EOF)
         linha_tem_token = 1;
 }
 
@@ -247,11 +248,13 @@ int analisar_lexico(const char *caminho) {
         }
     }
 
-    /* Fim do arquivo: fecha a ultima linha e todos os blocos abertos */
+    /* Fim do arquivo: fecha a ultima linha, todos os blocos abertos
+     * e marca o fim com EOF (o sintatico usa como sentinela). */
     if (linha_tem_token) adicionar_token(T_NEWLINE, "\\n", 2, coluna_de(pos));
     while (topo > 0) {
         topo--;
         adicionar_token(T_DEDENT, "", 0, coluna_de(pos));
     }
+    adicionar_token(T_EOF, "EOF", 3, coluna_de(pos));
     return 0;
 }

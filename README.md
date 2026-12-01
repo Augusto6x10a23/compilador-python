@@ -6,11 +6,12 @@ Trabalho da disciplina de Compiladores, implementado em C.
 
 ## Fases implementadas
 - Analise lexica: automatos finitos, tabela de tokens e tabela de erros
+- Analise sintatica: descida recursiva, arvore sintatica abstrata (AST) e tabela de simbolos
 
 ## Como compilar e executar
 ```
-gcc -Wall -Wextra -o compilador main.c tabelas.c lexer.c
-./compilador exemplos/lexico.py
+gcc -Wall -Wextra -o compilador main.c tabelas.c lexer.c ast.c parser.c
+./compilador exemplos/valido.py
 ```
 
 ## Arquivos
@@ -20,3 +21,5 @@ gcc -Wall -Wextra -o compilador main.c tabelas.c lexer.c
 | `tabelas.c` | tabelas e impressao |
 | `lexer.c` | analisador lexico (automatos) |
 | `main.c` | executa as fases |
+| `ast.c` | criacao, impressao e liberacao da arvore |
+| `parser.c` | analisador sintatico (gramatica) |
