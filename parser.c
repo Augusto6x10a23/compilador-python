@@ -6,12 +6,16 @@
  * GRAMATICA ({ } = zero ou mais vezes, [ ] = opcional)
  *
  *   programa   -> { comando } EOF
- *   comando    -> if | while | def | simples NEWLINE
+ *   comando    -> if | while | for | def | simples NEWLINE
  *   simples    -> 'return' [expr] | 'pass' | 'break' | 'continue'
- *               | expr [ ATRIB expr ]
+ *               | IDENT ':' tipo [ '=' expr ]          (declaracao de variavel)
+ *               | expr [ ATRIB expr ]                  (atribuicao ou expressao)
  *   if         -> 'if' expr ':' bloco { 'elif' expr ':' bloco } [ 'else' ':' bloco ]
  *   while      -> 'while' expr ':' bloco
- *   def        -> 'def' IDENT '(' [ IDENT { ',' IDENT } ] ')' ':' bloco
+ *   for        -> 'for' IDENT 'in' expr ':' bloco
+ *   def        -> 'def' IDENT '(' [ param { ',' param } ] ')' [ '->' tipo ] ':' bloco
+ *   param      -> IDENT [ ':' tipo ]
+ *   tipo       -> IDENT | 'None'                       (int, float, str, bool, None)
  *   bloco      -> NEWLINE INDENT comando { comando } DEDENT
  *
  *   expr       -> e { 'or' e }
@@ -36,6 +40,9 @@
 /* Estado do analisador sintatico */
 static int  p = 0;                          /* indice do token atual na tabela */
 static int  em_erro = 0;                    /* ja houve erro neste comando?    */
+/* Escopo atual como caminho: "global", "f", "f.g" (g dentro de f).
+ * Assim duas funcoes internas com o mesmo nome em funcoes diferentes
+ * ganham escopos diferentes na tabela de simbolos. */
 static char escopo_atual[MAX_LEXEMA] = "global";
 
 /* ================================================================== */
@@ -250,6 +257,23 @@ static No *expr(void) {
 }
 
 /* ================================================================== */
+/* Anotacao de tipo                                                   */
+/* ================================================================== */
+
+/* tipo -> IDENT | 'None'
+ * O sintatico so confere a FORMA (um nome). Se o nome e' um tipo
+ * valido (int, float, str, bool, None) e' decidido no semantico. */
+static No *tipo_anotado(void) {
+    if (eh(T_IDENT, NULL) || eh(T_RESERVADA, "None")) {
+        No *n = no_do_token(N_TIPO);
+        avancar();
+        return n;
+    }
+    erro_sintatico("esperado um tipo depois de ':' (int, float, str, bool ou None)");
+    return NULL;
+}
+
+/* ================================================================== */
 /* Comandos                                                           */
 /* ================================================================== */
 static No *bloco(void);
@@ -272,6 +296,34 @@ static No *cmd_simples(void) {
     /* Ainda nao da para saber se e' "x = 5" ou "print(x)".
      * Le uma expressao; se vier um '=' depois, era atribuicao. */
     No *esq = expr();
+
+    /* Declaracao com tipo: x: int = 5  (ou so  x: int) */
+    if (eh(T_DELIM, ":")) {
+        if (esq == NULL || esq->tipo != N_NOME) {
+            erro_sintatico("so um nome pode ser declarado com tipo (ex.: x: int = 5)");
+            return esq;
+        }
+        No *n = novo_no(N_DECLARACAO, esq->texto, esq->linha, esq->coluna);
+        avancar();                                   /* ':' */
+        No *tipo = tipo_anotado();
+        adicionar_filho(n, esq);
+        adicionar_filho(n, tipo);
+        if (!em_erro && eh(T_ATRIB, "=")) {
+            avancar();
+            adicionar_filho(n, expr());
+        } else if (!em_erro && eh(T_ATRIB, NULL)) {
+            erro_sintatico("numa declaracao so se usa '=' (ex.: x: int = 5)");
+        }
+        if (!em_erro && tipo != NULL) {
+            Simbolo *s = simbolos_declarar(esq->texto, S_VARIAVEL, escopo_atual, esq->linha);
+            if (!s->anotado) {               /* a 1a anotacao vale; repetir e' erro semantico */
+                s->anotado        = 1;
+                s->tipo_declarado = tipo_de_anotacao(tipo->texto);
+            }
+        }
+        return n;
+    }
+
     if (eh(T_ATRIB, NULL)) {
         No *n = no_do_token(N_ATRIBUICAO);           /* texto: "=", "+=", ... */
         if (esq != NULL && esq->tipo != N_NOME)
@@ -324,7 +376,27 @@ static No *cmd_while(void) {
     return n;
 }
 
-/* def -> 'def' IDENT '(' [ IDENT { ',' IDENT } ] ')' ':' bloco */
+/* for -> 'for' IDENT 'in' expr ':' bloco */
+static No *cmd_for(void) {
+    No *n = novo_no(N_FOR, "", tokens[p].linha, tokens[p].coluna);
+    avancar();                                       /* 'for' */
+    if (!eh(T_IDENT, NULL)) {
+        erro_sintatico("esperado o nome da variavel do laco depois de 'for'");
+        return n;
+    }
+    No *variavel = no_do_token(N_NOME);
+    simbolos_declarar(variavel->texto, S_VARIAVEL, escopo_atual, variavel->linha);
+    avancar();
+    adicionar_filho(n, variavel);
+    esperar(T_RESERVADA, "in", "esperado 'in' depois da variavel do for");
+    adicionar_filho(n, expr());                      /* o que e' percorrido */
+    esperar(T_DELIM, ":", "esperado ':' depois do for");
+    adicionar_filho(n, bloco());
+    return n;
+}
+
+/* def -> 'def' IDENT '(' [ param { ',' param } ] ')' [ '->' tipo ] ':' bloco
+ * param -> IDENT [ ':' tipo ] */
 static No *cmd_def(void) {
     No *n = novo_no(N_DEF, "", tokens[p].linha, tokens[p].coluna);
     avancar();                                       /* 'def' */
@@ -333,14 +405,14 @@ static No *cmd_def(void) {
         return n;
     }
     copiar_lexema(n->texto, tokens[p].lexema, (int)strlen(tokens[p].lexema));
-    simbolos_declarar(n->texto, S_FUNCAO, escopo_atual, tokens[p].linha);
+    Simbolo *funcao = simbolos_declarar(n->texto, S_FUNCAO, escopo_atual, tokens[p].linha);
     avancar();
 
     /* Daqui ate o fim do corpo, os nomes pertencem ao escopo da funcao.
      * Guarda o escopo anterior para restaurar no final (funcao dentro de funcao). */
     char escopo_anterior[MAX_LEXEMA];
     strcpy(escopo_anterior, escopo_atual);
-    strcpy(escopo_atual, n->texto);
+    simbolos_montar_escopo(escopo_atual, escopo_anterior, n->texto);
 
     esperar(T_DELIM, "(", "esperado '(' depois do nome da funcao");
     No *params = novo_no(N_PARAMETROS, "", n->linha, n->coluna);
@@ -351,20 +423,38 @@ static No *cmd_def(void) {
                 erro_sintatico("esperado o nome de um parametro");
                 break;
             }
-            adicionar_filho(params, no_do_token(N_NOME));
-            simbolos_declarar(tokens[p].lexema, S_PARAMETRO, escopo_atual, tokens[p].linha);
-            quantidade++;
+            No *param = no_do_token(N_NOME);
+            Simbolo *s = simbolos_declarar(param->texto, S_PARAMETRO, escopo_atual, param->linha);
             avancar();
-        } while (aceitar(T_DELIM, ","));
+            TipoDado tipo = D_NAO_ANALISADO;
+            if (aceitar(T_DELIM, ":")) {             /* param: tipo */
+                No *t = tipo_anotado();
+                adicionar_filho(param, t);
+                if (t != NULL) {
+                    tipo = tipo_de_anotacao(t->texto);
+                    s->anotado        = 1;
+                    s->tipo_declarado = tipo;
+                }
+            }
+            if (quantidade < MAX_PARAMETROS)
+                funcao->tipos_parametros[quantidade] = tipo;
+            quantidade++;
+            adicionar_filho(params, param);
+        } while (!em_erro && aceitar(T_DELIM, ","));
     }
     adicionar_filho(n, params);
-
     /* Guarda na tabela quantos parametros a funcao tem:
      * o semantico usa isso para conferir as chamadas. */
-    Simbolo *funcao = simbolos_buscar(n->texto, escopo_anterior);
-    if (funcao != NULL)
-        funcao->num_parametros = quantidade;
+    funcao->num_parametros = quantidade;
     esperar(T_DELIM, ")", "esperado ')' no fim dos parametros");
+
+    funcao->tipo_retorno = D_NAO_ANALISADO;
+    if (!em_erro && aceitar(T_DELIM, "->")) {        /* -> tipo */
+        No *t = tipo_anotado();
+        adicionar_filho(n, t);
+        if (t != NULL)
+            funcao->tipo_retorno = tipo_de_anotacao(t->texto);
+    }
     esperar(T_DELIM, ":", "esperado ':' depois da lista de parametros");
     adicionar_filho(n, bloco());
 
@@ -388,11 +478,12 @@ static No *bloco(void) {
     return n;
 }
 
-/* comando -> if | while | def | simples NEWLINE
+/* comando -> if | while | for | def | simples NEWLINE
  * O token atual decide qual regra usar (LL(1)). */
 static No *comando(void) {
     if (eh(T_RESERVADA, "if"))    return cmd_if();
     if (eh(T_RESERVADA, "while")) return cmd_while();
+    if (eh(T_RESERVADA, "for"))   return cmd_for();
     if (eh(T_RESERVADA, "def"))   return cmd_def();
     if (eh(T_INDENT, NULL)) {
         erro_sintatico("indentacao inesperada");

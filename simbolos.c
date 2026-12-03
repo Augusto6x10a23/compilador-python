@@ -52,6 +52,11 @@ static Simbolo *criar(const char *nome, const char *escopo,
     s->linha          = linha;
     s->definido       = 0;
     s->num_parametros = 0;
+    s->anotado        = 0;
+    s->tipo_declarado = D_NAO_ANALISADO;
+    s->tipo_retorno   = D_NAO_ANALISADO;
+    for (int i = 0; i < MAX_PARAMETROS; i++)
+        s->tipos_parametros[i] = D_NAO_ANALISADO;
 
     s->balde   = hash(s->nome);
     s->proximo = tabela[s->balde];        /* insere no inicio do balde */
@@ -103,6 +108,27 @@ Simbolo *simbolos_declarar(const char *nome, Categoria categoria,
         return s;
     }
     return criar(nome, escopo, categoria, linha);   /* mesmo nome, outro escopo */
+}
+
+TipoDado tipo_de_anotacao(const char *nome) {
+    if (strcmp(nome, "int") == 0)   return D_INTEIRO;
+    if (strcmp(nome, "float") == 0) return D_REAL;
+    if (strcmp(nome, "str") == 0)   return D_STRING;
+    if (strcmp(nome, "bool") == 0)  return D_BOOL;
+    if (strcmp(nome, "None") == 0)  return D_NONE;
+    return D_DESCONHECIDO;
+}
+
+void simbolos_montar_escopo(char destino[], const char *pai, const char *nome) {
+    char caminho[2 * MAX_LEXEMA + 2];
+    if (strcmp(pai, "global") == 0)
+        strcpy(caminho, nome);
+    else {
+        strcpy(caminho, pai);
+        strcat(caminho, ".");
+        strcat(caminho, nome);
+    }
+    copiar_lexema(destino, caminho, (int)strlen(caminho));   /* corta se passar do limite */
 }
 
 Simbolo *simbolos_primeiro(void) { return primeiro; }

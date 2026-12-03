@@ -355,10 +355,15 @@ static void visitar_def(No *no) {
     char funcao_anterior[MAX_LEXEMA];
     strcpy(funcao_anterior, funcao_atual);
     int laco_anterior = profundidade_laco;
-    strcpy(funcao_atual, no->texto);
+    simbolos_montar_escopo(funcao_atual, escopo_atual(), no->texto);   /* "f" ou "f.g" */
     profundidade_laco = 0;
 
+    /* Filhos do DEF: PARAMETROS, [TIPO de retorno], BLOCO */
     No *params = no->filho;
+    No *corpo  = NULL;
+    for (No *f = no->filho; f != NULL; f = f->irmao)
+        if (f->tipo == N_BLOCO)
+            corpo = f;
     for (No *p = params ? params->filho : NULL; p != NULL; p = p->irmao) {
         for (No *q = params->filho; q != p; q = q->irmao)     /* def f(a, a) */
             if (strcmp(q->texto, p->texto) == 0) {
@@ -371,7 +376,7 @@ static void visitar_def(No *no) {
             sp->tipo     = D_DESCONHECIDO;  /* vem de quem chamar     */
         }
     }
-    visitar_bloco(params ? params->irmao : NULL);
+    visitar_bloco(corpo);
 
     strcpy(funcao_atual, funcao_anterior);
     profundidade_laco = laco_anterior;
@@ -389,6 +394,27 @@ static void visitar_comando(No *no) {
     case N_EXPRESSAO:
         tipo_expr(no->filho);
         break;
+
+    case N_DECLARACAO: {                              /* x: int = 5 */
+        No *alvo  = no->filho;
+        No *tipo  = alvo ? alvo->irmao : NULL;
+        No *valor = tipo ? tipo->irmao : NULL;
+        if (valor != NULL)                            /* sem valor: declarado, mas sem valor ainda */
+            definir_nome(alvo, tipo_expr(valor));
+        break;
+    }
+
+    case N_FOR: {                                     /* for x in iteravel: */
+        No *variavel = no->filho;
+        No *iteravel = variavel ? variavel->irmao : NULL;
+        No *corpo    = iteravel ? iteravel->irmao : NULL;
+        tipo_expr(iteravel);
+        definir_nome(variavel, D_DESCONHECIDO);       /* recebe um valor a cada volta */
+        profundidade_laco++;
+        visitar_bloco(corpo);
+        profundidade_laco--;
+        break;
+    }
 
     case N_IF: {
         No *condicao = no->filho;

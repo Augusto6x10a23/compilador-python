@@ -36,6 +36,13 @@ typedef struct Simbolo {
     int       balde;                  /* posicao na tabela hash                */
     int       definido;               /* o semantico ja passou pela definicao? */
     int       num_parametros;         /* so para funcoes                       */
+
+    /* Anotacoes de tipo (preenchidas pelo sintatico) */
+    int       anotado;                /* variavel/parametro com ": tipo"?      */
+    TipoDado  tipo_declarado;         /* o tipo da anotacao                    */
+    TipoDado  tipos_parametros[MAX_PARAMETROS];  /* funcao: tipo de cada um   */
+    TipoDado  tipo_retorno;           /* funcao: "-> tipo" (D_NAO_ANALISADO = sem anotacao) */
+
     struct Simbolo *proximo;          /* proximo no mesmo balde (colisao)      */
     struct Simbolo *proximo_ordem;    /* ordem de insercao (para imprimir)     */
 } Simbolo;
@@ -51,6 +58,14 @@ Simbolo *simbolos_declarar(const char *nome, Categoria categoria,
 
 /* Busca exata por nome + escopo. Devolve NULL se nao existe. */
 Simbolo *simbolos_buscar(const char *nome, const char *escopo);
+
+/* Converte o nome de uma anotacao ("int", "str"...) no TipoDado.
+ * Devolve D_DESCONHECIDO para um nome que nao e' tipo conhecido. */
+TipoDado tipo_de_anotacao(const char *nome);
+
+/* Monta o caminho do escopo de uma funcao: ("global", "f") -> "f";
+ * ("f", "g") -> "f.g". Usado pelo sintatico e pelo semantico. */
+void     simbolos_montar_escopo(char destino[], const char *pai, const char *nome);
 
 /* Primeiro simbolo na ordem de insercao (siga com ->proximo_ordem) */
 Simbolo *simbolos_primeiro(void);

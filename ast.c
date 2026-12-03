@@ -17,7 +17,8 @@ static const char *nome_no[] = {
     "RETURN", "PASS", "BREAK", "CONTINUE",
     "ATRIBUICAO", "EXPRESSAO",
     "OP_BINARIA", "OP_UNARIA", "CHAMADA", "ARGUMENTOS",
-    "NOME", "INTEIRO", "REAL", "STRING", "CONSTANTE"
+    "NOME", "INTEIRO", "REAL", "STRING", "CONSTANTE",
+    "DECLARACAO", "TIPO", "FOR"
 };
 
 /* Cria um no na memoria dinamica (heap). Ele continua existindo depois

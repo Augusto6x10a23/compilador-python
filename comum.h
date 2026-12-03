@@ -12,6 +12,7 @@
 #define MAX_LEXEMA      128      /* maior texto guardado (com o '\0')    */
 #define MAX_MENSAGEM    256      /* maior mensagem de erro               */
 #define TAM_TABELA_HASH 101      /* baldes da tabela de simbolos (primo) */
+#define MAX_PARAMETROS  16       /* parametros por funcao                */
 
 /* Copia ate MAX_LEXEMA-1 caracteres e fecha com '\0'.
  * Devolve 1 se precisou cortar, 0 caso contrario. */
