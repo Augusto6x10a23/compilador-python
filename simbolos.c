@@ -51,6 +51,8 @@ static Simbolo *criar(const char *nome, const char *escopo,
     s->tipo           = (categoria == S_FUNCAO) ? D_FUNCAO : D_NAO_ANALISADO;
     s->linha          = linha;
     s->definido       = 0;
+    s->declarado      = 0;
+    s->linha_definicao = 0;
     s->num_parametros = 0;
     s->anotado        = 0;
     s->tipo_declarado = D_NAO_ANALISADO;

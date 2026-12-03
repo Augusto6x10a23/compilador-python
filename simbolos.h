@@ -35,6 +35,8 @@ typedef struct Simbolo {
     int       linha;                  /* 1a ocorrencia ou declaracao           */
     int       balde;                  /* posicao na tabela hash                */
     int       definido;               /* o semantico ja passou pela definicao? */
+    int       declarado;              /* o semantico ja passou por "x: tipo"?  */
+    int       linha_definicao;        /* onde foi definido/declarado (semantico) */
     int       num_parametros;         /* so para funcoes                       */
 
     /* Anotacoes de tipo (preenchidas pelo sintatico) */
